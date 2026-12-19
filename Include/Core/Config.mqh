@@ -2,6 +2,7 @@
 #define __QUANTUM_CORE_CONFIG_MQH__
 
 #include "Types.mqh"
+#include "TimeframeValidation.mqh"
 
 //+------------------------------------------------------------------+
 //| Project Quantum — Configuration (P1.5)                           |
@@ -60,14 +61,14 @@
 //   WorkingTimeframe
 //     Description : the working timeframe this instance evaluates each cycle on.
 //     Default     : PERIOD_CURRENT — treated as "not configured", not a valid captured value.
-//     Valid range : any ENUM_TIMEFRAMES value except PERIOD_CURRENT.
+//     Valid range : a supported concrete ENUM_TIMEFRAMES period.
 //     Reason      : ADR-001 Section 20 lists "Timeframe settings" as Instance
 //                   Configuration. CQuantumMarketContext.Initialize() (P1.4) already
 //                   requires an explicit ENUM_TIMEFRAMES with no other designated
 //                   source; Configuration is the natural owner of that configured value.
 //
 // Config performs no market-data or terminal acquisition of any kind, and depends
-// only on Types.mqh, keeping it low in the dependency hierarchy and independently
+// on shared result types and pure timeframe validation, keeping it independently
 // testable.
 class CQuantumConfig
 {
@@ -177,12 +178,12 @@ public:
          return false;
       }
 
-      if(working_timeframe == PERIOD_CURRENT)
+      if(!QuantumIsExplicitTimeframe(working_timeframe))
       {
          result.SetError(QUANTUM_COMPONENT_CONFIGURATION,
                          QUANTUM_ERROR_INVALID_ARGUMENT,
                          "CQuantumConfig.Initialize",
-                         "WorkingTimeframe must be an explicit period; PERIOD_CURRENT is a relative placeholder, not a configured value.",
+                         "WorkingTimeframe must be a supported explicit period.",
                          "Configure a concrete ENUM_TIMEFRAMES value before initialization.");
          return false;
       }

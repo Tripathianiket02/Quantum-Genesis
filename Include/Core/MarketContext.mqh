@@ -2,6 +2,7 @@
 #define __QUANTUM_CORE_MARKET_CONTEXT_MQH__
 
 #include "RuntimeIdentity.mqh"
+#include "TimeframeValidation.mqh"
 
 //+------------------------------------------------------------------+
 //| Project Quantum — Market Context / Snapshot (P1.4)               |
@@ -52,7 +53,8 @@ private:
       // populated timestamp. A zeroed/default struct (an uncaptured
       // tick passed in by mistake) is rejected here rather than
       // silently accepted as valid market state.
-      return (tick.bid > 0.0 && tick.ask > 0.0 && tick.ask >= tick.bid && tick.time > 0);
+      return (MathIsValidNumber(tick.bid) && MathIsValidNumber(tick.ask) &&
+              tick.bid > 0.0 && tick.ask > 0.0 && tick.ask >= tick.bid && tick.time > 0);
    }
 
 public:
@@ -101,12 +103,12 @@ public:
          return false;
       }
 
-      if(timeframe == PERIOD_CURRENT)
+      if(!QuantumIsExplicitTimeframe(timeframe))
       {
          result.SetError(QUANTUM_COMPONENT_PLATFORM,
                          QUANTUM_ERROR_INVALID_ARGUMENT,
                          "CQuantumMarketContext.Initialize",
-                         "Timeframe must be an explicit, captured period; PERIOD_CURRENT is a relative placeholder, not a captured value.",
+                         "Timeframe must be a supported explicit period.",
                          "Resolve the working timeframe to a concrete ENUM_TIMEFRAMES value before capturing the snapshot.");
          return false;
       }
@@ -126,8 +128,18 @@ public:
          result.SetError(QUANTUM_COMPONENT_PLATFORM,
                          QUANTUM_ERROR_VALIDATION_FAILED,
                          "CQuantumMarketContext.Initialize",
-                         "Captured price state is invalid: bid, ask, and time must come from a real captured tick.",
-                         "Capture a real MqlTick (for example via SymbolInfoTick) before constructing the snapshot.");
+                         "Captured bid and ask must be finite, positive and ordered, with a positive tick timestamp.",
+                         "Supply a captured tick with valid quotes and timestamp.");
+         return false;
+      }
+
+      if(!MathIsValidNumber(account_balance) || !MathIsValidNumber(account_equity))
+      {
+         result.SetError(QUANTUM_COMPONENT_PLATFORM,
+                         QUANTUM_ERROR_VALIDATION_FAILED,
+                         "CQuantumMarketContext.Initialize",
+                         "Captured balance and equity must be finite.",
+                         "Supply finite account values before constructing the snapshot.");
          return false;
       }
 

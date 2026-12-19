@@ -45,10 +45,10 @@ void AssertEqualString(const string actual, const string expected, const string 
    Print("PASS: ", test_name);
 }
 
-void InitializeIdentity(CQuantumRuntimeIdentity &identity)
+bool InitializeIdentity(CQuantumRuntimeIdentity &identity)
 {
    SQuantumResult result;
-   identity.Initialize("Q01", "LifecycleTest", "EURUSD", result);
+   return identity.Initialize("Q01", "LifecycleTest", "EURUSD", result) && result.IsOk();
 }
 
 void TestInitialState(int &tests_run, int &tests_failed)
@@ -67,7 +67,7 @@ void TestInitialization(int &tests_run, int &tests_failed)
    CQuantumEngineLifecycle equivalent_lifecycle;
    SQuantumResult result;
    SQuantumResult equivalent_result;
-   InitializeIdentity(identity);
+   AssertEqualBool(InitializeIdentity(identity), true, "identity fixture initializes", tests_run, tests_failed);
 
    AssertEqualBool(lifecycle.Initialize(identity, result), true, "valid lifecycle initialization succeeds", tests_run, tests_failed);
    AssertEqualBool(result.IsOk(), true, "valid lifecycle initialization result ok", tests_run, tests_failed);
@@ -101,8 +101,9 @@ void TestStartAndStop(int &tests_run, int &tests_failed)
    CQuantumRuntimeIdentity identity;
    CQuantumEngineLifecycle lifecycle;
    SQuantumResult result;
-   InitializeIdentity(identity);
-   lifecycle.Initialize(identity, result);
+   AssertEqualBool(InitializeIdentity(identity), true, "identity fixture initializes", tests_run, tests_failed);
+   AssertEqualBool(lifecycle.Initialize(identity, result), true,
+                   "setup lifecycle.Initialize returns success", tests_run, tests_failed);
 
    result.Reset();
    AssertEqualBool(lifecycle.Start(result), true, "valid start succeeds", tests_run, tests_failed);
@@ -132,7 +133,7 @@ void TestInvalidTransitions(int &tests_run, int &tests_failed)
    CQuantumRuntimeIdentity identity;
    CQuantumEngineLifecycle lifecycle;
    SQuantumResult result;
-   InitializeIdentity(identity);
+   AssertEqualBool(InitializeIdentity(identity), true, "identity fixture initializes", tests_run, tests_failed);
 
    AssertEqualBool(lifecycle.Start(result), false, "start before initialization rejected", tests_run, tests_failed);
    AssertEqualLong((long)result.ErrorCode, (long)QUANTUM_ERROR_NOT_INITIALIZED, "start before initialization error code", tests_run, tests_failed);
@@ -141,12 +142,14 @@ void TestInvalidTransitions(int &tests_run, int &tests_failed)
    AssertEqualLong((long)result.ErrorCode, (long)QUANTUM_ERROR_INVALID_STATE, "stop before start error code", tests_run, tests_failed);
 
    result.Reset();
-   lifecycle.Initialize(identity, result);
+   AssertEqualBool(lifecycle.Initialize(identity, result), true,
+                   "setup lifecycle.Initialize returns success", tests_run, tests_failed);
    result.Reset();
    AssertEqualBool(lifecycle.Stop(result), false, "stop before running rejected", tests_run, tests_failed);
    AssertEqualLong((long)result.ErrorCode, (long)QUANTUM_ERROR_INVALID_STATE, "stop before running error code", tests_run, tests_failed);
 
-   lifecycle.Start(result);
+   AssertEqualBool(lifecycle.Start(result), true,
+                   "setup lifecycle.Start returns success", tests_run, tests_failed);
    result.Reset();
    AssertEqualBool(lifecycle.Initialize(identity, result), false, "running lifecycle cannot initialize", tests_run, tests_failed);
    AssertEqualLong((long)result.ErrorCode, (long)QUANTUM_ERROR_INVALID_STATE, "running initialization error code", tests_run, tests_failed);
@@ -158,10 +161,13 @@ void TestTerminalStateAndIsolation(int &tests_run, int &tests_failed)
    CQuantumEngineLifecycle first;
    CQuantumEngineLifecycle second;
    SQuantumResult result;
-   InitializeIdentity(identity);
-   first.Initialize(identity, result);
-   first.Start(result);
-   first.Stop(result);
+   AssertEqualBool(InitializeIdentity(identity), true, "identity fixture initializes", tests_run, tests_failed);
+   AssertEqualBool(first.Initialize(identity, result), true,
+                   "setup first.Initialize returns success", tests_run, tests_failed);
+   AssertEqualBool(first.Start(result), true,
+                   "setup first.Start returns success", tests_run, tests_failed);
+   AssertEqualBool(first.Stop(result), true,
+                   "setup first.Stop returns success", tests_run, tests_failed);
 
    result.Reset();
    AssertEqualBool(first.Start(result), false, "stopped lifecycle cannot restart", tests_run, tests_failed);
@@ -177,13 +183,16 @@ void TestRuntimeIdentityIsNotMutated(int &tests_run, int &tests_failed)
    CQuantumRuntimeIdentity identity;
    CQuantumEngineLifecycle lifecycle;
    SQuantumResult result;
-   InitializeIdentity(identity);
+   AssertEqualBool(InitializeIdentity(identity), true, "identity fixture initializes", tests_run, tests_failed);
    const string original_symbol = identity.Symbol();
    const long original_magic = identity.MagicNumber();
 
-   lifecycle.Initialize(identity, result);
-   lifecycle.Start(result);
-   lifecycle.Stop(result);
+   AssertEqualBool(lifecycle.Initialize(identity, result), true,
+                   "setup lifecycle.Initialize returns success", tests_run, tests_failed);
+   AssertEqualBool(lifecycle.Start(result), true,
+                   "setup lifecycle.Start returns success", tests_run, tests_failed);
+   AssertEqualBool(lifecycle.Stop(result), true,
+                   "setup lifecycle.Stop returns success", tests_run, tests_failed);
 
    AssertEqualString(identity.Symbol(), original_symbol, "lifecycle does not mutate runtime identity symbol", tests_run, tests_failed);
    AssertEqualLong(identity.MagicNumber(), original_magic, "lifecycle does not mutate runtime identity magic", tests_run, tests_failed);

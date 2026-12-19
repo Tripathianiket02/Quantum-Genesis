@@ -241,9 +241,15 @@ Architecture respected
 
 ---
 
+# Engineering Team
+
+- **Aniket Tripathi** is the Project Owner and Final Acceptance Authority. The owner verifies local MetaEditor and MetaTrader 5 evidence and authorizes integration.
+- **ChatGPT** is the Chief System Architect, Principal Software Engineer, Technical Reviewer and Quality Assurance Authority. ChatGPT reviews specifications, implementation, verification evidence, and phase readiness.
+- **Codex** is the Implementation Engineer. Codex implements approved work, runs regression tests, resolves defects, and reports evidence for review.
+
 # Code Review Policy
 
-Every significant contribution must be reviewed.
+Every significant contribution requires ChatGPT's technical review and the Project Owner's final acceptance.
 
 Review categories
 

@@ -374,23 +374,19 @@ Test code mirrors the production structure exactly, folder for folder and engine
 
 ## 15. AI Collaboration Workflow
 
-Project Quantum is built by one human developer working with multiple AI assistants — ChatGPT, Claude, Codex, and optionally Gemini. This section defines who is responsible for what, so that AI assistance strengthens the architecture instead of eroding it through well-intentioned but uncoordinated suggestions.
+Project Quantum is built by Aniket Tripathi with ChatGPT and Codex.
 
-**Owner.** The human developer holds final authority over every architectural and implementation decision. The owner is responsible for approving changes to this constitution, resolving disagreements between AI assistants, and ensuring that AI-generated code is actually read and understood before it is merged — not merely accepted because it compiles.
+**Aniket Tripathi — Project Owner and Final Acceptance Authority.** The owner approves constitutional changes, resolves engineering disagreements, and reviews the implementation and evidence before authorizing integration.
 
-**ChatGPT.** Used primarily for architectural reasoning, design exploration, and drafting or revising documents like this one. When used for code, its output is treated as a proposal subject to the same review as any other AI-generated code.
+**ChatGPT — Chief System Architect, Principal Software Engineer, Technical Reviewer and Quality Assurance Authority.** ChatGPT defines the system architecture, prepares and reviews specifications, evaluates implementations and test evidence, and reviews readiness for phase transitions.
 
-**Claude.** Used primarily for structured technical writing, careful multi-file reasoning, and implementation work that benefits from close adherence to an existing specification. Claude-generated code is expected to explicitly reference which engine and which Section 7 contract it is implementing.
+**Codex — Implementation Engineer.** Codex implements approved specifications, maintains the repository, debugs defects, runs regression tests, and reports evidence for review.
 
-**Codex.** Used primarily for focused implementation tasks — writing or refactoring a specific engine's internals against an already-approved interface. Codex is not used to make architectural decisions; it implements decisions that have already been made and documented.
-
-**Gemini (optional).** Used opportunistically for secondary review, alternative-perspective checks, or research tasks that benefit from a second model's take, at the owner's discretion.
-
-**Review workflow.** No AI-proposed change — architectural or implementation — is accepted without the owner reviewing it against this document. Any AI-proposed change that would alter an engine's purpose, responsibilities, inputs, outputs, or boundaries as defined in Section 7 is treated as an architectural change, not an implementation change, and is routed through Section 17's Evolution Policy regardless of which assistant proposed it.
+**Review workflow.** No AI-proposed change — architectural or implementation — is accepted without ChatGPT's technical review and the owner's final acceptance against this document. Any AI-proposed change that would alter an engine's purpose, responsibilities, inputs, outputs, or boundaries as defined in Section 7 is treated as an architectural change, not an implementation change, and is routed through Section 17's Evolution Policy regardless of which assistant proposed it.
 
 **Architecture ownership.** This document is authored and amended by the owner, with AI assistance in drafting and reviewing language — but the decision to adopt a change belongs to the owner alone. No AI assistant has standing authority to modify this constitution unilaterally within a session; every proposed amendment is a suggestion until the owner accepts it.
 
-**Implementation ownership.** Once an engine's architecture is fixed by this document, AI assistants are free to propose and write implementation code within those boundaries. Implementation-level suggestions that stay inside an engine's documented contract do not require a constitutional review — they require only the owner's normal code review.
+**Implementation ownership.** Once an engine's architecture is fixed by this document, AI assistants are free to propose and write implementation code within those boundaries. Implementation-level suggestions that stay inside an engine's documented contract do not require a constitutional review — they follow normal technical review and owner acceptance.
 
 ---
 
@@ -478,7 +474,7 @@ The owner is the final authority, and the owner is bound by this document as muc
 
 This document, SYSTEM_ARCHITECTURE.md, is hereby established as the architectural constitution of Project Quantum.
 
-It supersedes all prior informal notes, chat-based design discussions, and undocumented conventions. It governs every engine, every layer, and every line of MQL5 code written under the Project Quantum name, regardless of whether that code was written by the owner directly or drafted with the assistance of ChatGPT, Claude, Codex, or Gemini.
+It supersedes all prior informal notes, chat-based design discussions, and undocumented conventions. It governs every engine, every layer, and every line of MQL5 code written under the Project Quantum name, regardless of whether that code was written by the owner directly or drafted with AI assistance.
 
 Every engine shall have exactly one purpose. Every decision shall be traceable to evidence. Every piece of state shall have exactly one owner. Every change to this architecture shall be documented before it is built. No engine, no feature, and no optimization is exempt from these rules by virtue of urgency, cleverness, or convenience.
 

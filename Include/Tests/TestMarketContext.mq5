@@ -68,7 +68,7 @@ void AssertEqualDouble(const double actual,
 {
    tests_run++;
 
-   if(MathAbs(actual - expected) > 0.0000001)
+   if(!MathIsValidNumber(actual) || !MathIsValidNumber(expected) || MathAbs(actual - expected) > 0.0000001)
    {
       tests_failed++;
       Print("FAIL: ", test_name, " expected=", expected, " actual=", actual);
@@ -78,10 +78,10 @@ void AssertEqualDouble(const double actual,
    Print("PASS: ", test_name);
 }
 
-void InitializeIdentity(CQuantumRuntimeIdentity &identity, const string symbol)
+bool InitializeIdentity(CQuantumRuntimeIdentity &identity, const string symbol)
 {
    SQuantumResult result;
-   identity.Initialize("Q01", "MarketContextTest", symbol, result);
+   return identity.Initialize("Q01", "MarketContextTest", symbol, result) && result.IsOk();
 }
 
 MqlTick MakeTick(const double bid, const double ask, const datetime tick_time)
@@ -110,6 +110,10 @@ void TestInitialState(int &tests_run, int &tests_failed)
    AssertEqualDouble(context.AccountEquity(), 0.0, "new context account equity is zero", tests_run, tests_failed);
    AssertEqualDouble(context.Tick().bid, 0.0, "new context tick bid is zero", tests_run, tests_failed);
    AssertEqualDouble(context.Tick().ask, 0.0, "new context tick ask is zero", tests_run, tests_failed);
+   const MqlTick tick = context.Tick();
+   AssertEqualBool(tick.time == 0 && tick.last == 0.0 && tick.volume == 0 && tick.time_msc == 0 &&
+                   tick.flags == 0 && tick.volume_real == 0.0, true,
+                   "all other fields of a new context tick are zero", tests_run, tests_failed);
 }
 
 void TestInvalidRuntimeIdentityRejected(int &tests_run, int &tests_failed)
@@ -131,7 +135,7 @@ void TestInvalidTimeframeRejected(int &tests_run, int &tests_failed)
    CQuantumRuntimeIdentity identity;
    CQuantumMarketContext context;
    SQuantumResult result;
-   InitializeIdentity(identity, "EURUSD");
+   AssertEqualBool(InitializeIdentity(identity, "EURUSD"), true, "identity fixture initializes", tests_run, tests_failed);
    MqlTick tick = MakeTick(1.10500, 1.10520, D'2026.01.05 08:00:00');
 
    AssertEqualBool(context.Initialize(identity, PERIOD_CURRENT, 1, tick, 10000.0, 10000.0, result),
@@ -146,7 +150,7 @@ void TestInvalidCycleIdRejected(int &tests_run, int &tests_failed)
    CQuantumRuntimeIdentity identity;
    CQuantumMarketContext context;
    SQuantumResult result;
-   InitializeIdentity(identity, "EURUSD");
+   AssertEqualBool(InitializeIdentity(identity, "EURUSD"), true, "identity fixture initializes", tests_run, tests_failed);
    MqlTick tick = MakeTick(1.10500, 1.10520, D'2026.01.05 08:00:00');
 
    AssertEqualBool(context.Initialize(identity, PERIOD_M15, 0, tick, 10000.0, 10000.0, result),
@@ -160,7 +164,7 @@ void TestInvalidTickRejected(int &tests_run, int &tests_failed)
 {
    CQuantumRuntimeIdentity identity;
    SQuantumResult result;
-   InitializeIdentity(identity, "EURUSD");
+   AssertEqualBool(InitializeIdentity(identity, "EURUSD"), true, "identity fixture initializes", tests_run, tests_failed);
 
    CQuantumMarketContext zero_tick_context;
    MqlTick zero_tick = MakeTick(0.0, 0.0, D'2026.01.05 08:00:00');
@@ -190,8 +194,13 @@ void TestValidConstruction(int &tests_run, int &tests_failed)
    CQuantumRuntimeIdentity identity;
    CQuantumMarketContext context;
    SQuantumResult result;
-   InitializeIdentity(identity, "EURUSD");
+   AssertEqualBool(InitializeIdentity(identity, "EURUSD"), true, "identity fixture initializes", tests_run, tests_failed);
    MqlTick tick = MakeTick(1.10534, 1.10551, D'2026.01.05 08:30:00');
+   tick.last = 1.10540;
+   tick.volume = 17;
+   tick.time_msc = (long)tick.time * 1000 + 250;
+   tick.flags = TICK_FLAG_BID | TICK_FLAG_ASK | TICK_FLAG_LAST | TICK_FLAG_VOLUME;
+   tick.volume_real = 17.25;
 
    AssertEqualBool(context.Initialize(identity, PERIOD_M15, 42, tick, 10250.75, 10180.40, result),
                    true, "valid MarketContext construction succeeds", tests_run, tests_failed);
@@ -204,6 +213,12 @@ void TestValidConstruction(int &tests_run, int &tests_failed)
    AssertEqualDouble(context.Tick().bid, 1.10534, "constructed context tick bid correct", tests_run, tests_failed);
    AssertEqualDouble(context.Tick().ask, 1.10551, "constructed context tick ask correct", tests_run, tests_failed);
    AssertEqualLong((long)context.Tick().time, (long)D'2026.01.05 08:30:00', "constructed context tick time correct", tests_run, tests_failed);
+   const MqlTick captured = context.Tick();
+   AssertEqualDouble(captured.last, 1.10540, "constructed context last price correct", tests_run, tests_failed);
+   AssertEqualBool(captured.volume == 17 && captured.time_msc == (long)D'2026.01.05 08:30:00' * 1000 + 250 &&
+                   captured.flags == (TICK_FLAG_BID | TICK_FLAG_ASK | TICK_FLAG_LAST | TICK_FLAG_VOLUME),
+                   true, "constructed context volume, millisecond timestamp and flags correct", tests_run, tests_failed);
+   AssertEqualDouble(captured.volume_real, 17.25, "constructed context real volume correct", tests_run, tests_failed);
    AssertEqualDouble(context.AccountBalance(), 10250.75, "constructed context account balance correct", tests_run, tests_failed);
    AssertEqualDouble(context.AccountEquity(), 10180.40, "constructed context account equity correct", tests_run, tests_failed);
 }
@@ -214,12 +229,13 @@ void TestImmutabilityAfterPublish(int &tests_run, int &tests_failed)
    CQuantumRuntimeIdentity other_identity;
    CQuantumMarketContext context;
    SQuantumResult result;
-   InitializeIdentity(identity, "EURUSD");
-   InitializeIdentity(other_identity, "GBPUSD");
+   AssertEqualBool(InitializeIdentity(identity, "EURUSD"), true, "identity fixture initializes", tests_run, tests_failed);
+   AssertEqualBool(InitializeIdentity(other_identity, "GBPUSD"), true, "identity fixture initializes", tests_run, tests_failed);
    MqlTick original_tick = MakeTick(1.10534, 1.10551, D'2026.01.05 08:30:00');
    MqlTick other_tick = MakeTick(1.27100, 1.27130, D'2026.01.05 09:00:00');
 
-   context.Initialize(identity, PERIOD_M15, 42, original_tick, 10250.75, 10180.40, result);
+   AssertEqualBool(context.Initialize(identity, PERIOD_M15, 42, original_tick, 10250.75, 10180.40, result), true,
+                   "setup context.Initialize returns success", tests_run, tests_failed);
 
    result.Reset();
    AssertEqualBool(context.Initialize(other_identity, PERIOD_H1, 99, other_tick, 5000.0, 4800.0, result),
@@ -241,14 +257,16 @@ void TestSnapshotIsolation(int &tests_run, int &tests_failed)
    CQuantumMarketContext context_a;
    CQuantumMarketContext context_b;
    SQuantumResult result;
-   InitializeIdentity(identity_a, "EURUSD");
-   InitializeIdentity(identity_b, "GBPUSD");
+   AssertEqualBool(InitializeIdentity(identity_a, "EURUSD"), true, "identity fixture initializes", tests_run, tests_failed);
+   AssertEqualBool(InitializeIdentity(identity_b, "GBPUSD"), true, "identity fixture initializes", tests_run, tests_failed);
    MqlTick tick_a = MakeTick(1.10534, 1.10551, D'2026.01.05 08:30:00');
    MqlTick tick_b = MakeTick(1.27100, 1.27130, D'2026.01.05 09:00:00');
 
-   context_a.Initialize(identity_a, PERIOD_M15, 1, tick_a, 10250.75, 10180.40, result);
+   AssertEqualBool(context_a.Initialize(identity_a, PERIOD_M15, 1, tick_a, 10250.75, 10180.40, result), true,
+                   "setup context_a.Initialize returns success", tests_run, tests_failed);
    result.Reset();
-   context_b.Initialize(identity_b, PERIOD_H1, 2, tick_b, 5000.0, 4800.0, result);
+   AssertEqualBool(context_b.Initialize(identity_b, PERIOD_H1, 2, tick_b, 5000.0, 4800.0, result), true,
+                   "setup context_b.Initialize returns success", tests_run, tests_failed);
 
    AssertEqualString(context_a.Symbol(), "EURUSD", "snapshot A retains its own symbol", tests_run, tests_failed);
    AssertEqualString(context_b.Symbol(), "GBPUSD", "snapshot B retains its own symbol", tests_run, tests_failed);
@@ -269,12 +287,13 @@ void TestRuntimeIdentityUsage(int &tests_run, int &tests_failed)
    CQuantumRuntimeIdentity identity;
    CQuantumMarketContext context;
    SQuantumResult result;
-   InitializeIdentity(identity, "EURUSD");
+   AssertEqualBool(InitializeIdentity(identity, "EURUSD"), true, "identity fixture initializes", tests_run, tests_failed);
    const string original_symbol = identity.Symbol();
    const long original_magic = identity.MagicNumber();
    MqlTick tick = MakeTick(1.10534, 1.10551, D'2026.01.05 08:30:00');
 
-   context.Initialize(identity, PERIOD_M15, 1, tick, 10000.0, 10000.0, result);
+   AssertEqualBool(context.Initialize(identity, PERIOD_M15, 1, tick, 10000.0, 10000.0, result), true,
+                   "setup context.Initialize returns success", tests_run, tests_failed);
 
    AssertEqualString(context.Symbol(), identity.Symbol(), "context symbol matches RuntimeIdentity symbol", tests_run, tests_failed);
    AssertEqualBool(identity.IsInitialized(), true, "RuntimeIdentity remains initialized after MarketContext construction", tests_run, tests_failed);
@@ -290,13 +309,15 @@ void TestDeterminism(int &tests_run, int &tests_failed)
    CQuantumMarketContext context_two;
    SQuantumResult result_one;
    SQuantumResult result_two;
-   InitializeIdentity(identity_one, "EURUSD");
-   InitializeIdentity(identity_two, "EURUSD");
+   AssertEqualBool(InitializeIdentity(identity_one, "EURUSD"), true, "identity fixture initializes", tests_run, tests_failed);
+   AssertEqualBool(InitializeIdentity(identity_two, "EURUSD"), true, "identity fixture initializes", tests_run, tests_failed);
    MqlTick tick_one = MakeTick(1.10534, 1.10551, D'2026.01.05 08:30:00');
    MqlTick tick_two = MakeTick(1.10534, 1.10551, D'2026.01.05 08:30:00');
 
-   context_one.Initialize(identity_one, PERIOD_M15, 7, tick_one, 10250.75, 10180.40, result_one);
-   context_two.Initialize(identity_two, PERIOD_M15, 7, tick_two, 10250.75, 10180.40, result_two);
+   AssertEqualBool(context_one.Initialize(identity_one, PERIOD_M15, 7, tick_one, 10250.75, 10180.40, result_one), true,
+                   "setup context_one.Initialize returns success", tests_run, tests_failed);
+   AssertEqualBool(context_two.Initialize(identity_two, PERIOD_M15, 7, tick_two, 10250.75, 10180.40, result_two), true,
+                   "setup context_two.Initialize returns success", tests_run, tests_failed);
 
    AssertEqualString(context_one.Symbol(), context_two.Symbol(), "identical inputs produce identical symbol", tests_run, tests_failed);
    AssertEqualLong((long)context_one.Timeframe(), (long)context_two.Timeframe(), "identical inputs produce identical timeframe", tests_run, tests_failed);
@@ -307,6 +328,125 @@ void TestDeterminism(int &tests_run, int &tests_failed)
    AssertEqualDouble(context_one.AccountEquity(), context_two.AccountEquity(), "identical inputs produce identical account equity", tests_run, tests_failed);
 }
 
+
+void TestExplicitTimeframes(int &tests_run, int &tests_failed)
+{
+   const ENUM_TIMEFRAMES supported[] = {
+      PERIOD_M1, PERIOD_M2, PERIOD_M3, PERIOD_M4, PERIOD_M5, PERIOD_M6, PERIOD_M10,
+      PERIOD_M12, PERIOD_M15, PERIOD_M20, PERIOD_M30, PERIOD_H1, PERIOD_H2,
+      PERIOD_H3, PERIOD_H4, PERIOD_H6, PERIOD_H8, PERIOD_H12, PERIOD_D1, PERIOD_W1, PERIOD_MN1
+   };
+   const int unsupported[] = {-1, 7, 16391, 999999};
+   SQuantumResult result;
+   CQuantumRuntimeIdentity identity;
+   AssertEqualBool(InitializeIdentity(identity, "EURUSD"), true,
+                   "timeframe fixture identity initializes", tests_run, tests_failed);
+   const MqlTick tick = MakeTick(1.10000, 1.10020, D'2026.01.02 12:00');
+   for(int index = 0; index < ArraySize(supported); index++)
+   {
+      CQuantumMarketContext context;
+      const ENUM_TIMEFRAMES period = supported[index];
+      AssertEqualBool(context.Initialize(identity, period, 1, tick, 10000.0, 10025.0, result), true,
+                      "MarketContext accepts " + EnumToString(period), tests_run, tests_failed);
+      AssertEqualLong((long)context.Timeframe(), (long)period,
+                      "MarketContext preserves " + EnumToString(period), tests_run, tests_failed);
+   }
+   for(int index = 0; index < ArraySize(unsupported); index++)
+   {
+      CQuantumMarketContext context;
+      const ENUM_TIMEFRAMES period = (ENUM_TIMEFRAMES)unsupported[index];
+      const string label = "MarketContext rejects timeframe " + IntegerToString(unsupported[index]);
+      AssertEqualBool(context.Initialize(identity, period, 1, tick, 10000.0, 10025.0, result), false,
+                      label, tests_run, tests_failed);
+      AssertEqualBool(!context.IsInitialized() && result.ErrorCode == QUANTUM_ERROR_INVALID_ARGUMENT, true,
+                      label + " before publication", tests_run, tests_failed);
+   }
+}
+
+union UDoubleBits
+{
+   ulong Bits;
+   double Value;
+};
+
+void AssertRejectedNumericInput(const CQuantumRuntimeIdentity &identity, const MqlTick &tick,
+                                const double balance, const double equity, const string label,
+                                int &tests_run, int &tests_failed)
+{
+   CQuantumMarketContext context;
+   SQuantumResult result;
+   AssertEqualBool(context.Initialize(identity, PERIOD_M15, 9, tick, balance, equity, result), false,
+                   label + " rejected", tests_run, tests_failed);
+   AssertEqualBool(result.HasFailure() && result.ErrorCode == QUANTUM_ERROR_VALIDATION_FAILED, true,
+                   label + " diagnostic", tests_run, tests_failed);
+   const MqlTick unpublished = context.Tick();
+   AssertEqualBool(!context.IsInitialized() && context.Symbol() == "" && context.CycleId() == 0 &&
+                   context.Timeframe() == PERIOD_CURRENT && context.AccountBalance() == 0.0 &&
+                   context.AccountEquity() == 0.0 && unpublished.time == 0 && unpublished.bid == 0.0 &&
+                   unpublished.ask == 0.0 && unpublished.last == 0.0 && unpublished.volume == 0 &&
+                   unpublished.time_msc == 0 && unpublished.flags == 0 && unpublished.volume_real == 0.0, true,
+                   label + " leaves every field unpublished", tests_run, tests_failed);
+   const MqlTick valid = MakeTick(1.10000, 1.10020, D'2026.01.02 12:00');
+   AssertEqualBool(context.Initialize(identity, PERIOD_M15, 9, valid, 10000.0, 10025.0, result) &&
+                   result.IsOk() && context.IsInitialized(), true,
+                   label + " allows a valid retry", tests_run, tests_failed);
+}
+
+void TestNumericInputs(int &tests_run, int &tests_failed)
+{
+   CQuantumRuntimeIdentity identity;
+   SQuantumResult result;
+   AssertEqualBool(InitializeIdentity(identity, "EURUSD"), true, "numeric fixture identity initializes", tests_run, tests_failed);
+   const MqlTick valid = MakeTick(1.10000, 1.10020, D'2026.01.02 12:00');
+   MqlTick tick;
+   const double invalid_quotes[] = {0.0, -1.0};
+
+   for(int index = 0; index < ArraySize(invalid_quotes); index++)
+   {
+      tick = valid;
+      tick.bid = invalid_quotes[index];
+      AssertRejectedNumericInput(identity, tick, 10000.0, 10025.0,
+                                 "bid " + DoubleToString(tick.bid, 0), tests_run, tests_failed);
+      tick = valid;
+      tick.ask = invalid_quotes[index];
+      AssertRejectedNumericInput(identity, tick, 10000.0, 10025.0,
+                                 "ask " + DoubleToString(tick.ask, 0), tests_run, tests_failed);
+   }
+
+   // IEEE-754 bit patterns avoid relying on a floating-point exception.
+   const ulong bits[] = {9221120237041090560, 9218868437227405312, 18442240474082181120};
+   const string names[] = {"NaN", "positive infinity", "negative infinity"};
+   for(int index = 0; index < ArraySize(bits); index++)
+   {
+      UDoubleBits fixture;
+      fixture.Bits = bits[index];
+      const double value = fixture.Value;
+      const string name = names[index];
+      AssertEqualBool(MathIsValidNumber(value), false, name + " fixture is non-finite", tests_run, tests_failed);
+      tick = valid;
+      tick.bid = value;
+      AssertRejectedNumericInput(identity, tick, 10000.0, 10025.0, name + " bid", tests_run, tests_failed);
+      tick = valid;
+      tick.ask = value;
+      AssertRejectedNumericInput(identity, tick, 10000.0, 10025.0, name + " ask", tests_run, tests_failed);
+      AssertRejectedNumericInput(identity, valid, value, 10025.0, name + " balance", tests_run, tests_failed);
+      AssertRejectedNumericInput(identity, valid, 10000.0, value, name + " equity", tests_run, tests_failed);
+   }
+
+   tick = valid;
+   tick.ask = tick.bid;
+   CQuantumMarketContext zero;
+   AssertEqualBool(zero.Initialize(identity, PERIOD_M15, 1, tick, 0.0, 0.0, result) && result.IsOk(), true,
+                   "zero spread and zero account values accepted", tests_run, tests_failed);
+   AssertEqualDouble(zero.AccountBalance(), 0.0, "zero balance preserved", tests_run, tests_failed);
+   AssertEqualDouble(zero.AccountEquity(), 0.0, "zero equity preserved", tests_run, tests_failed);
+   CQuantumMarketContext negative;
+   AssertEqualBool(negative.Initialize(identity, PERIOD_M15, 2, tick, -10.0, -20.0, result) && result.IsOk(), true,
+                   "finite negative account values accepted", tests_run, tests_failed);
+   AssertEqualDouble(negative.AccountBalance(), -10.0, "negative balance preserved", tests_run, tests_failed);
+   AssertEqualDouble(negative.AccountEquity(), -20.0, "negative equity preserved", tests_run, tests_failed);
+}
+
 void OnStart()
 {
    int tests_run = 0;
@@ -315,6 +455,8 @@ void OnStart()
    TestInitialState(tests_run, tests_failed);
    TestInvalidRuntimeIdentityRejected(tests_run, tests_failed);
    TestInvalidTimeframeRejected(tests_run, tests_failed);
+   TestExplicitTimeframes(tests_run, tests_failed);
+   TestNumericInputs(tests_run, tests_failed);
    TestInvalidCycleIdRejected(tests_run, tests_failed);
    TestInvalidTickRejected(tests_run, tests_failed);
    TestValidConstruction(tests_run, tests_failed);
