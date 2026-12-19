@@ -162,11 +162,11 @@ void TestDeterminismAndDistinguishability(int &tests_run, int &tests_failed)
    CQuantumRuntimeIdentity identity_d;
    CQuantumRuntimeIdentity identity_e;
 
-   identity_a.Initialize("Q01", "A", "EURUSD", result_a);
-   identity_b.Initialize("Q01", "A", "EURUSD", result_b);
-   identity_c.Initialize("Q01", "B", "EURUSD", result_c);
-   identity_d.Initialize("Q02", "A", "EURUSD", result_d);
-   identity_e.Initialize("Q01", "A", "GBPUSD", result_e);
+   AssertEqualBool(identity_a.Initialize("Q01", "A", "EURUSD", result_a), true, "fixture identity_a initializes", tests_run, tests_failed);
+   AssertEqualBool(identity_b.Initialize("Q01", "A", "EURUSD", result_b), true, "fixture identity_b initializes", tests_run, tests_failed);
+   AssertEqualBool(identity_c.Initialize("Q01", "B", "EURUSD", result_c), true, "fixture identity_c initializes", tests_run, tests_failed);
+   AssertEqualBool(identity_d.Initialize("Q02", "A", "EURUSD", result_d), true, "fixture identity_d initializes", tests_run, tests_failed);
+   AssertEqualBool(identity_e.Initialize("Q01", "A", "GBPUSD", result_e), true, "fixture identity_e initializes", tests_run, tests_failed);
 
    AssertEqualLong(identity_a.MagicNumber(), identity_b.MagicNumber(), "same inputs produce same magic", tests_run, tests_failed);
    AssertEqualBool(identity_a.SameRuntimeAs(identity_b), true, "same inputs same runtime identity", tests_run, tests_failed);
@@ -194,7 +194,7 @@ void TestRetryAfterFailedInitialization(int &tests_run, int &tests_failed)
 
    result.Reset();
    AssertEqualBool(identity.Initialize("Q01", "A", "EURUSD", result), true, "valid retry initializes identity", tests_run, tests_failed);
-   expected_identity.Initialize("Q01", "A", "EURUSD", expected_result);
+   AssertEqualBool(expected_identity.Initialize("Q01", "A", "EURUSD", expected_result), true, "fixture expected_identity initializes", tests_run, tests_failed);
    AssertEqualBool(identity.IsInitialized(), true, "valid retry sets initialized flag", tests_run, tests_failed);
    AssertEqualString(identity.StrategyID(), "Q01", "valid retry stores strategy", tests_run, tests_failed);
    AssertEqualString(identity.InstanceID(), "A", "valid retry stores instance", tests_run, tests_failed);
@@ -208,7 +208,7 @@ void TestUninitializedComparisons(int &tests_run, int &tests_failed)
    CQuantumRuntimeIdentity initialized_identity;
    CQuantumRuntimeIdentity uninitialized_identity;
 
-   initialized_identity.Initialize("Q01", "A", "EURUSD", result);
+   AssertEqualBool(initialized_identity.Initialize("Q01", "A", "EURUSD", result), true, "fixture initialized_identity initializes", tests_run, tests_failed);
 
    AssertEqualBool(uninitialized_identity.MatchesOwnership("EURUSD", initialized_identity.MagicNumber()), false, "uninitialized identity never matches ownership", tests_run, tests_failed);
    AssertEqualBool(uninitialized_identity.SameRuntimeAs(initialized_identity), false, "uninitialized identity differs from initialized identity", tests_run, tests_failed);
@@ -223,8 +223,8 @@ void TestDelimiterAmbiguityRegression(int &tests_run, int &tests_failed)
    CQuantumRuntimeIdentity identity_a;
    CQuantumRuntimeIdentity identity_b;
 
-   identity_a.Initialize("Q01|EUR", "A", "USD", result_a);
-   identity_b.Initialize("Q01", "A", "EUR|USD", result_b);
+   AssertEqualBool(identity_a.Initialize("Q01|EUR", "A", "USD", result_a), true, "fixture identity_a initializes", tests_run, tests_failed);
+   AssertEqualBool(identity_b.Initialize("Q01", "A", "EUR|USD", result_b), true, "fixture identity_b initializes", tests_run, tests_failed);
 
    AssertEqualBool(result_a.IsOk(), true, "first delimiter regression identity initializes", tests_run, tests_failed);
    AssertEqualBool(result_b.IsOk(), true, "second delimiter regression identity initializes", tests_run, tests_failed);
@@ -236,7 +236,7 @@ void TestImmutability(int &tests_run, int &tests_failed)
    SQuantumResult result;
    CQuantumRuntimeIdentity identity;
 
-   identity.Initialize("Q01", "A", "EURUSD", result);
+   AssertEqualBool(identity.Initialize("Q01", "A", "EURUSD", result), true, "fixture identity initializes", tests_run, tests_failed);
    const long original_magic = identity.MagicNumber();
 
    result.Reset();
@@ -244,6 +244,97 @@ void TestImmutability(int &tests_run, int &tests_failed)
    AssertEqualBool(result.HasFailure(), true, "reinitialization explicit failure", tests_run, tests_failed);
    AssertEqualString(identity.InstanceID(), "A", "instance unchanged after rejected mutation", tests_run, tests_failed);
    AssertEqualLong(identity.MagicNumber(), original_magic, "magic unchanged after rejected mutation", tests_run, tests_failed);
+}
+
+
+void TestFixedMagicNumbers(int &tests_run, int &tests_failed)
+{
+   // Independent UTF-16LE/FNV-1a-64 vectors. The first pair collided at 350899216 in P1.2.
+   const string unicode_instance = "Run" + ShortToString((ushort)955) + ShortToString((ushort)20013);
+   string instances[] = {"Run58044", "Run284880", "A", unicode_instance};
+   const long expected[] = {7625884822650603004, 4265626965474925510,
+                            6203679989752776912, 4279701287040371009};
+   SQuantumResult result;
+   long magic_numbers[4];
+
+   for(int index = 0; index < ArraySize(instances); index++)
+   {
+      CQuantumRuntimeIdentity identity;
+      AssertEqualBool(identity.Initialize("Q01", instances[index], "EURUSD", result),
+                      true, "fixed vector initializes: " + instances[index], tests_run, tests_failed);
+      const long magic_number = identity.MagicNumber();
+      magic_numbers[index] = magic_number;
+      AssertEqualLong(magic_number, expected[index], "fixed magic vector: " + instances[index], tests_run, tests_failed);
+      AssertEqualBool(magic_number > (long)UINT_MAX, true, "magic uses more than 32 bits", tests_run, tests_failed);
+      AssertEqualBool(magic_number != 0, true, "magic is non-zero", tests_run, tests_failed);
+      AssertEqualBool(identity.MatchesOwnership("EURUSD", expected[index]), true,
+                      "full-width magic matches ownership", tests_run, tests_failed);
+      AssertEqualBool(identity.MatchesOwnership("EURUSD", expected[index] ^ ((long)1 << 32)), false,
+                      "ownership rejects a different upper word", tests_run, tests_failed);
+   }
+   AssertNotEqualLong(magic_numbers[0], magic_numbers[1], "legacy collision pair separates", tests_run, tests_failed);
+
+   CQuantumRuntimeIdentity unicode_repeat;
+   AssertEqualBool(unicode_repeat.Initialize("Q01", unicode_instance, "EURUSD", result), true,
+                   "Unicode identity initializes again", tests_run, tests_failed);
+   AssertEqualLong(unicode_repeat.MagicNumber(), magic_numbers[3], "Unicode identity is deterministic", tests_run, tests_failed);
+
+   CQuantumRuntimeIdentity lowercase;
+   AssertEqualBool(lowercase.Initialize("q01", "A", "EURUSD", result), true,
+                   "lowercase strategy initializes", tests_run, tests_failed);
+   AssertEqualLong(lowercase.MagicNumber(), 2000933044506773360, "lowercase fixed magic", tests_run, tests_failed);
+   AssertNotEqualLong(lowercase.MagicNumber(), magic_numbers[2], "strategy case changes magic", tests_run, tests_failed);
+   AssertEqualBool(lowercase.MatchesOwnership("eurusd", lowercase.MagicNumber()), false,
+                   "ownership symbol is case-sensitive", tests_run, tests_failed);
+}
+
+
+void TestOwnershipComparison(int &tests_run, int &tests_failed)
+{
+   const long expected_magic = 6203679989752776912;
+   SQuantumResult result;
+   CQuantumRuntimeIdentity identity;
+   CQuantumRuntimeIdentity duplicate;
+   CQuantumRuntimeIdentity independent;
+   CQuantumRuntimeIdentity unpublished;
+   AssertEqualBool(identity.Initialize("Q01", "A", "EURUSD", result), true,
+                   "ownership fixture initializes", tests_run, tests_failed);
+   AssertEqualBool(duplicate.Initialize("Q01", "A", "EURUSD", result), true,
+                   "duplicate fixture initializes", tests_run, tests_failed);
+   AssertEqualBool(independent.Initialize("Q01", "B", "EURUSD", result), true,
+                   "independent fixture initializes", tests_run, tests_failed);
+
+   AssertEqualLong((long)identity.CompareOwnership(duplicate, result), (long)QUANTUM_RUNTIME_DUPLICATE,
+                   "comparison detects exact duplicate", tests_run, tests_failed);
+   AssertEqualBool(result.Status == QUANTUM_STATUS_BLOCKED && result.ErrorCode == QUANTUM_ERROR_INVALID_STATE,
+                   true, "duplicate diagnostic", tests_run, tests_failed);
+   AssertEqualLong((long)identity.CompareOwnership("Q01", "B", "EURUSD", expected_magic, result),
+                   (long)QUANTUM_RUNTIME_OWNERSHIP_CONFLICT, "comparison detects an injected key collision",
+                   tests_run, tests_failed);
+   AssertEqualBool(result.Status == QUANTUM_STATUS_BLOCKED &&
+                   result.ErrorCode == QUANTUM_ERROR_VALIDATION_FAILED && result.Recovery != "",
+                   true, "collision diagnostic", tests_run, tests_failed);
+   AssertEqualLong((long)identity.CompareOwnership(independent, result), (long)QUANTUM_RUNTIME_INDEPENDENT,
+                   "different same-symbol keys are independent", tests_run, tests_failed);
+   AssertEqualBool(result.IsOk(), true, "independent comparison succeeds", tests_run, tests_failed);
+   AssertEqualLong((long)identity.CompareOwnership("Q01", "B", "GBPUSD", expected_magic, result),
+                   (long)QUANTUM_RUNTIME_INDEPENDENT, "same magic on another symbol is independent",
+                   tests_run, tests_failed);
+
+   AssertEqualLong((long)identity.CompareOwnership(unpublished, result), (long)QUANTUM_RUNTIME_INVALID,
+                   "unpublished peer rejected", tests_run, tests_failed);
+   AssertEqualLong((long)unpublished.CompareOwnership(identity, result), (long)QUANTUM_RUNTIME_INVALID,
+                   "unpublished local identity rejected", tests_run, tests_failed);
+   AssertEqualBool(result.Status == QUANTUM_STATUS_ERROR && result.ErrorCode == QUANTUM_ERROR_NOT_INITIALIZED,
+                   true, "unpublished identity diagnostic", tests_run, tests_failed);
+   AssertEqualLong((long)identity.CompareOwnership(" Q01", "A", "EURUSD", expected_magic, result),
+                   (long)QUANTUM_RUNTIME_INVALID, "invalid record identifiers rejected", tests_run, tests_failed);
+   AssertEqualLong((long)identity.CompareOwnership("Q01", "A", "EURUSD", 0, result),
+                   (long)QUANTUM_RUNTIME_INVALID, "invalid record magic rejected", tests_run, tests_failed);
+   AssertEqualBool(result.Status == QUANTUM_STATUS_ERROR && result.ErrorCode == QUANTUM_ERROR_INVALID_ARGUMENT,
+                   true, "invalid record diagnostic", tests_run, tests_failed);
+   AssertEqualBool(identity.SameRuntimeAs(duplicate) && !identity.SameRuntimeAs(independent),
+                   true, "full identity remains immutable after comparisons", tests_run, tests_failed);
 }
 
 void OnStart()
@@ -259,6 +350,8 @@ void OnStart()
    TestUninitializedComparisons(tests_run, tests_failed);
    TestDelimiterAmbiguityRegression(tests_run, tests_failed);
    TestImmutability(tests_run, tests_failed);
+   TestFixedMagicNumbers(tests_run, tests_failed);
+   TestOwnershipComparison(tests_run, tests_failed);
 
    if(tests_failed > 0)
    {

@@ -11,6 +11,14 @@
 //| Lifetime: one Quantum runtime instance                            |
 //+------------------------------------------------------------------+
 
+enum ENUM_QUANTUM_RUNTIME_RELATION
+{
+   QUANTUM_RUNTIME_INVALID = 0,
+   QUANTUM_RUNTIME_DUPLICATE = 1,
+   QUANTUM_RUNTIME_OWNERSHIP_CONFLICT = 2,
+   QUANTUM_RUNTIME_INDEPENDENT = 3
+};
+
 class CQuantumRuntimeIdentity
 {
 private:
@@ -33,59 +41,54 @@ private:
       return (trimmed_value != value);
    }
 
-   uint HashCharacter(const uint hash_value, const ushort character) const
+   ulong HashByte(const ulong hash, const ulong byte_value) const
    {
-      // 32-bit FNV-1a step. Deterministic, explicit, local, and MQL5-friendly.
-      const ulong fnv_prime = 16777619;
-      ulong next_hash = (ulong)(hash_value ^ (uint)character);
-      next_hash = next_hash * fnv_prime;
-      // The cast explicitly retains the low 32 bits required by FNV-1a-32.
-      return (uint)next_hash;
+      const ulong fnv_prime = 1099511628211;
+      // Unsigned product gives the low 64 bits required by FNV-1a.
+      return (hash ^ byte_value) * fnv_prime;
    }
 
-   uint HashLength(const uint hash_value, const uint length) const
+   ulong HashField(const ulong hash_value, const string value) const
    {
-      uint hash = hash_value;
-
-      for(int byte_index = 0; byte_index < 4; byte_index++)
-      {
-         const uint length_byte = (length >> (byte_index * 8)) % 256;
-         hash = HashCharacter(hash, (ushort)length_byte);
-      }
-
-      return hash;
-   }
-
-   uint HashString(const uint hash_value, const string value) const
-   {
-      uint hash = hash_value;
+      ulong hash = hash_value;
       const int length = StringLen(value);
+      const ulong code_unit_count = (ulong)length;
+      const ulong byte_mask = 255;
+
+      // Four little-endian bytes of UTF-16 code-unit count, then each code
+      // unit as two little-endian bytes, without a terminator or normalization.
+      for(int shift = 0; shift < 32; shift += 8)
+         hash = HashByte(hash, (code_unit_count >> shift) & byte_mask);
 
       for(int index = 0; index < length; index++)
       {
-         hash = HashCharacter(hash, (ushort)StringGetCharacter(value, index));
+         const ulong code_unit = (ulong)StringGetCharacter(value, index);
+         hash = HashByte(hash, code_unit & byte_mask);
+         hash = HashByte(hash, code_unit >> 8);
       }
 
       return hash;
    }
 
    long CalculateMagicNumber(const string strategy_id,
-                             const string instance_id,
-                             const string symbol) const
+                             const string symbol,
+                             const string instance_id) const
    {
-      uint hash = (uint)2166136261;
-      hash = HashLength(hash, (uint)StringLen(strategy_id));
-      hash = HashString(hash, strategy_id);
-      hash = HashLength(hash, (uint)StringLen(symbol));
-      hash = HashString(hash, symbol);
-      hash = HashLength(hash, (uint)StringLen(instance_id));
-      hash = HashString(hash, instance_id);
+      ulong hash = 14695981039346656037;
+      hash = HashField(hash, strategy_id);
+      hash = HashField(hash, symbol);
+      hash = HashField(hash, instance_id);
 
-      // Keep the value positive and comfortably within signed 32-bit integer range.
-      return (long)(100000 + (hash % 900000000));
+      const long magic_number = (long)(hash & (ulong)LONG_MAX);
+      return (magic_number == 0 ? (long)1 : magic_number);
    }
 
-   public:
+   bool MatchesIdentifiers(const string strategy_id, const string instance_id) const
+   {
+      return (m_strategy_id == strategy_id && m_instance_id == instance_id);
+   }
+
+public:
    CQuantumRuntimeIdentity()
    {
       m_symbol = "";
@@ -129,7 +132,7 @@ private:
                          "Remove leading or trailing whitespace from StrategyID before initialization.");
          return false;
       }
-      
+
       if(!IsNonEmpty(instance_id))
       {
          result.SetError(QUANTUM_COMPONENT_PLATFORM,
@@ -170,16 +173,7 @@ private:
          return false;
       }
 
-      const long magic_number = CalculateMagicNumber(strategy_id, instance_id, symbol);
-      if(magic_number <= 0)
-      {
-         result.SetError(QUANTUM_COMPONENT_PLATFORM,
-                         QUANTUM_ERROR_VALIDATION_FAILED,
-                         "CQuantumRuntimeIdentity.Initialize",
-                         "Calculated MagicNumber is invalid.",
-                         "Review deterministic magic-number calculation inputs.");
-         return false;
-      }
+      const long magic_number = CalculateMagicNumber(strategy_id, symbol, instance_id);
 
       m_strategy_id = strategy_id;
       m_instance_id = instance_id;
@@ -225,11 +219,68 @@ private:
 
    bool SameRuntimeAs(const CQuantumRuntimeIdentity &other) const
    {
-      return (m_initialized && other.IsInitialized() &&
-              m_symbol == other.Symbol() &&
-              m_strategy_id == other.StrategyID() &&
-              m_instance_id == other.InstanceID() &&
-              m_magic_number == other.MagicNumber());
+      return (other.IsInitialized() && MatchesOwnership(other.Symbol(), other.MagicNumber()) &&
+              MatchesIdentifiers(other.StrategyID(), other.InstanceID()));
+   }
+
+   // Compare explicit ownership claims. This check requires no active-instance discovery.
+   ENUM_QUANTUM_RUNTIME_RELATION CompareOwnership(const string strategy_id,
+                                                   const string instance_id,
+                                                   const string symbol,
+                                                   const long magic_number,
+                                                   SQuantumResult &result) const
+   {
+      const string operation = "CQuantumRuntimeIdentity.CompareOwnership";
+      if(!m_initialized)
+      {
+         result.SetError(QUANTUM_COMPONENT_PLATFORM, QUANTUM_ERROR_NOT_INITIALIZED, operation,
+                         "The local runtime identity is unpublished.",
+                         "Initialize the runtime identity before comparing ownership.");
+         return QUANTUM_RUNTIME_INVALID;
+      }
+
+      if(magic_number <= 0 || !IsNonEmpty(strategy_id) || !IsNonEmpty(instance_id) || !IsNonEmpty(symbol) ||
+         HasLeadingOrTrailingWhitespace(strategy_id) || HasLeadingOrTrailingWhitespace(instance_id) ||
+         HasLeadingOrTrailingWhitespace(symbol))
+      {
+         result.SetError(QUANTUM_COMPONENT_PLATFORM, QUANTUM_ERROR_INVALID_ARGUMENT, operation,
+                         "The supplied ownership record has invalid identifiers or magic number.",
+                         "Supply the original identifiers and positive full-width magic number.");
+         return QUANTUM_RUNTIME_INVALID;
+      }
+
+      if(!MatchesOwnership(symbol, magic_number))
+      {
+         result.SetOk(QUANTUM_COMPONENT_PLATFORM, operation, "The supplied runtimes have independent ownership keys.");
+         return QUANTUM_RUNTIME_INDEPENDENT;
+      }
+
+      if(MatchesIdentifiers(strategy_id, instance_id))
+      {
+         result.SetBlocked(QUANTUM_COMPONENT_PLATFORM, QUANTUM_ERROR_INVALID_STATE, operation,
+                           "The supplied runtime identity is an exact duplicate.",
+                           "Resolve the duplicate runtime before startup.");
+         return QUANTUM_RUNTIME_DUPLICATE;
+      }
+
+      result.SetBlocked(QUANTUM_COMPONENT_PLATFORM, QUANTUM_ERROR_VALIDATION_FAILED, operation,
+                        "Different runtimes share the same symbol and magic number.",
+                        "Resolve the conflicting ownership key before startup.");
+      return QUANTUM_RUNTIME_OWNERSHIP_CONFLICT;
+   }
+
+   ENUM_QUANTUM_RUNTIME_RELATION CompareOwnership(const CQuantumRuntimeIdentity &other,
+                                                   SQuantumResult &result) const
+   {
+      if(!other.IsInitialized())
+      {
+         result.SetError(QUANTUM_COMPONENT_PLATFORM, QUANTUM_ERROR_NOT_INITIALIZED,
+                         "CQuantumRuntimeIdentity.CompareOwnership", "The supplied runtime identity is unpublished.",
+                         "Initialize the supplied runtime identity before comparing ownership.");
+         return QUANTUM_RUNTIME_INVALID;
+      }
+
+      return CompareOwnership(other.StrategyID(), other.InstanceID(), other.Symbol(), other.MagicNumber(), result);
    }
 };
 

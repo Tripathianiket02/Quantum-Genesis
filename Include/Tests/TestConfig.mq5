@@ -145,7 +145,8 @@ void TestFailedInitializationDoesNotPublish(int &tests_run, int &tests_failed)
    CQuantumConfig config;
    SQuantumResult result;
 
-   config.Initialize("", "QuantumCore", "Primary", PERIOD_M15, result);
+   AssertEqualBool(config.Initialize("", "QuantumCore", "Primary", PERIOD_M15, result), false,
+                   "setup config.Initialize returns failure", tests_run, tests_failed);
 
    AssertEqualBool(config.IsInitialized(), false, "failed initialization leaves IsInitialized false", tests_run, tests_failed);
    AssertEqualString(config.Symbol(), "", "failed initialization does not partially publish symbol", tests_run, tests_failed);
@@ -158,7 +159,8 @@ void TestResultDetailsForRepresentativeFailures(int &tests_run, int &tests_faile
 {
    CQuantumConfig missing_field_config;
    SQuantumResult missing_field_result;
-   missing_field_config.Initialize("", "QuantumCore", "Primary", PERIOD_M15, missing_field_result);
+   AssertEqualBool(missing_field_config.Initialize("", "QuantumCore", "Primary", PERIOD_M15, missing_field_result), false,
+                   "setup missing_field_config.Initialize returns failure", tests_run, tests_failed);
 
    AssertEqualLong((long)missing_field_result.Status, (long)QUANTUM_STATUS_ERROR, "missing-field failure status is ERROR", tests_run, tests_failed);
    AssertEqualLong((long)missing_field_result.ErrorCode, (long)QUANTUM_ERROR_INVALID_ARGUMENT, "missing-field failure error code is INVALID_ARGUMENT", tests_run, tests_failed);
@@ -167,8 +169,10 @@ void TestResultDetailsForRepresentativeFailures(int &tests_run, int &tests_faile
    CQuantumConfig published_config;
    SQuantumResult first_result;
    SQuantumResult second_result;
-   published_config.Initialize("EURUSD", "QuantumCore", "Primary", PERIOD_M15, first_result);
-   published_config.Initialize("GBPUSD", "QuantumAlt", "Secondary", PERIOD_H1, second_result);
+   AssertEqualBool(published_config.Initialize("EURUSD", "QuantumCore", "Primary", PERIOD_M15, first_result), true,
+                   "setup published_config.Initialize returns success", tests_run, tests_failed);
+   AssertEqualBool(published_config.Initialize("GBPUSD", "QuantumAlt", "Secondary", PERIOD_H1, second_result), false,
+                   "setup published_config.Initialize returns failure", tests_run, tests_failed);
 
    AssertEqualLong((long)second_result.Status, (long)QUANTUM_STATUS_BLOCKED, "re-initialization failure status is BLOCKED", tests_run, tests_failed);
    AssertEqualLong((long)second_result.ErrorCode, (long)QUANTUM_ERROR_INVALID_STATE, "re-initialization failure error code is INVALID_STATE", tests_run, tests_failed);
@@ -202,8 +206,10 @@ void TestDeterminism(int &tests_run, int &tests_failed)
    SQuantumResult result_one;
    SQuantumResult result_two;
 
-   config_one.Initialize("EURUSD", "QuantumCore", "Primary", PERIOD_M15, result_one);
-   config_two.Initialize("EURUSD", "QuantumCore", "Primary", PERIOD_M15, result_two);
+   AssertEqualBool(config_one.Initialize("EURUSD", "QuantumCore", "Primary", PERIOD_M15, result_one), true,
+                   "setup config_one.Initialize returns success", tests_run, tests_failed);
+   AssertEqualBool(config_two.Initialize("EURUSD", "QuantumCore", "Primary", PERIOD_M15, result_two), true,
+                   "setup config_two.Initialize returns success", tests_run, tests_failed);
 
    AssertEqualString(config_one.Symbol(), config_two.Symbol(), "identical inputs produce identical symbol", tests_run, tests_failed);
    AssertEqualString(config_one.StrategyID(), config_two.StrategyID(), "identical inputs produce identical strategy id", tests_run, tests_failed);
@@ -219,9 +225,11 @@ void TestInstanceDistinguishabilityAndIsolation(int &tests_run, int &tests_faile
    SQuantumResult result;
    string symbol_a = "EURUSD";
 
-   config_a.Initialize(symbol_a, "QuantumCore", "Primary", PERIOD_M15, result);
+   AssertEqualBool(config_a.Initialize(symbol_a, "QuantumCore", "Primary", PERIOD_M15, result), true,
+                   "setup config_a.Initialize returns success", tests_run, tests_failed);
    result.Reset();
-   config_b.Initialize("GBPUSD", "QuantumAlt", "Secondary", PERIOD_H1, result);
+   AssertEqualBool(config_b.Initialize("GBPUSD", "QuantumAlt", "Secondary", PERIOD_H1, result), true,
+                   "setup config_b.Initialize returns success", tests_run, tests_failed);
 
    AssertEqualString(config_a.Symbol(), "EURUSD", "config A retains its own symbol", tests_run, tests_failed);
    AssertEqualString(config_b.Symbol(), "GBPUSD", "config B retains its own, distinguishable symbol", tests_run, tests_failed);
@@ -237,6 +245,37 @@ void TestInstanceDistinguishabilityAndIsolation(int &tests_run, int &tests_faile
    AssertEqualString(config_b.Symbol(), "GBPUSD", "config B unaffected by config A's source mutation", tests_run, tests_failed);
 }
 
+
+void TestExplicitTimeframes(int &tests_run, int &tests_failed)
+{
+   const ENUM_TIMEFRAMES supported[] = {
+      PERIOD_M1, PERIOD_M2, PERIOD_M3, PERIOD_M4, PERIOD_M5, PERIOD_M6, PERIOD_M10,
+      PERIOD_M12, PERIOD_M15, PERIOD_M20, PERIOD_M30, PERIOD_H1, PERIOD_H2,
+      PERIOD_H3, PERIOD_H4, PERIOD_H6, PERIOD_H8, PERIOD_H12, PERIOD_D1, PERIOD_W1, PERIOD_MN1
+   };
+   const int unsupported[] = {-1, 7, 16391, 999999};
+   SQuantumResult result;
+   for(int index = 0; index < ArraySize(supported); index++)
+   {
+      CQuantumConfig config;
+      const ENUM_TIMEFRAMES period = supported[index];
+      AssertEqualBool(config.Initialize("EURUSD", "Q01", "Primary", period, result), true,
+                      "Config accepts " + EnumToString(period), tests_run, tests_failed);
+      AssertEqualLong((long)config.WorkingTimeframe(), (long)period,
+                      "Config preserves " + EnumToString(period), tests_run, tests_failed);
+   }
+   for(int index = 0; index < ArraySize(unsupported); index++)
+   {
+      CQuantumConfig config;
+      const ENUM_TIMEFRAMES period = (ENUM_TIMEFRAMES)unsupported[index];
+      const string label = "Config rejects timeframe " + IntegerToString(unsupported[index]);
+      AssertEqualBool(config.Initialize("EURUSD", "Q01", "Primary", period, result), false,
+                      label, tests_run, tests_failed);
+      AssertEqualBool(!config.IsInitialized() && result.ErrorCode == QUANTUM_ERROR_INVALID_ARGUMENT, true,
+                      label + " before publication", tests_run, tests_failed);
+   }
+}
+
 void OnStart()
 {
    int tests_run = 0;
@@ -246,6 +285,7 @@ void OnStart()
    TestValidInitialization(tests_run, tests_failed);
    TestInvalidRequiredValuesRejected(tests_run, tests_failed);
    TestInvalidTimeframeRejected(tests_run, tests_failed);
+   TestExplicitTimeframes(tests_run, tests_failed);
    TestFailedInitializationDoesNotPublish(tests_run, tests_failed);
    TestResultDetailsForRepresentativeFailures(tests_run, tests_failed);
    TestImmutabilityAfterPublish(tests_run, tests_failed);

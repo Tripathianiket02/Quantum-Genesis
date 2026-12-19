@@ -4,13 +4,13 @@ Status:
 IMPLEMENTATION IN PROGRESS
 
 Current Phase:
-PHASE 1.5
+PHASE 1.6
 
 Overall Progress:
-12%
+6%
 
 Last Updated:
-2026-09-29
+2026-12-13
 
 ---
 
@@ -19,8 +19,8 @@ Last Updated:
 | Phase | Description | Status | Progress |
 |------|-------------|--------|----------|
 | P0 | Repository & Tracking | COMPLETE | 100% |
-| P1 | Core Infrastructure | IN PROGRESS | 12% |
-| P1.2 | Runtime Identity | VERIFIED | 100% |
+| P1 | Core Infrastructure | IN PROGRESS | 6% |
+| P1.2 | Runtime Identity | IMPLEMENTED — PENDING RE-VERIFICATION | 100% |
 | P1.3 | Engine Lifecycle | IMPLEMENTED | 100% |
 | P1.4 | Market Context / Snapshot | IMPLEMENTED | 100% |
 | P1.5 | Configuration | IMPLEMENTED | 100% |
@@ -36,30 +36,17 @@ Last Updated:
 | P15 | Dashboard / Analytics | NOT STARTED | 0% |
 | P16 | Integration / Validation / Release | NOT STARTED | 0% |
 
-Overall progress is 2 verified implementation units out of 17 roadmap implementation units (P1.4 was returned from VERIFIED to IMPLEMENTED on 2026-09-29 pending owner re-verification of the corrected source; see D-0022). Progress is calculated from verified implementation units, not from lines of code or file count.
+Overall progress is one verified implementation unit out of 17 roadmap implementation units (6%, rounded). The revised Runtime Identity requires re-verification against the new source. P1.4 also awaits re-verification as recorded in D-0022. P1.6 adds no roadmap unit.
 
 ---
 
 ## Current Phase
 
-Phase:
-P1.5
+Phase: P1.6 — Foundation Stabilization
 
-Phase Name:
-Configuration
+Implementation status: **IMPLEMENTED — PENDING VERIFICATION**
 
-Objective:
-Implement the Configuration phase after separate approval.
-
-Dependencies:
-- P1.1 Core Foundation Primitives (VERIFIED) — `SQuantumResult` and the `QUANTUM_STATUS_*` / `QUANTUM_ERROR_*` / `QUANTUM_COMPONENT_CONFIGURATION` conventions. This is Config's only dependency.
-- Not dependent on P1.2 RuntimeIdentity, P1.3 EngineLifecycle, or P1.4 MarketContext: `Config.mqh` includes only `Types.mqh`, keeping Configuration low in the dependency hierarchy per its explicit scope instructions.
-
-Implementation Status:
-IMPLEMENTED — static verification completed; MetaEditor compilation and MetaTrader runtime verification are pending.
-
-Next Step:
-CTO (ChatGPT) architecture review of P1.5 — Configuration. Claude self-review (implementation + technical review) is recorded below; it does not replace the CTO gate.
+The scope, current verification evidence and owner/CTO gates are recorded in the P1.6 section below.
 
 ---
 
@@ -70,7 +57,7 @@ CTO (ChatGPT) architecture review of P1.5 — Configuration. Claude self-review 
 | Implementation readiness inspection | VERIFIED | Documentation review completed; no code compilation required |
 | Implementation progress ledger cleanup | VERIFIED | Conflict-marker scan completed; no markers remain |
 | Phase 1.1 core foundation primitives | VERIFIED | Owner-local MetaTrader 5 runtime execution passed: 22/22 tests |
-| Phase 1.2 runtime identity | VERIFIED | Owner-local MetaEditor compilation passed: 0 errors, 0 warnings; runtime execution passed: 66/66 tests |
+| Phase 1.2 runtime identity (historical source) | VERIFIED | Owner-local MetaEditor compilation passed: 0 errors, 0 warnings; runtime execution passed: 66/66 tests |
 
 ---
 
@@ -78,6 +65,7 @@ CTO (ChatGPT) architecture review of P1.5 — Configuration. Claude self-review 
 
 | Component | Status | Verification |
 |----------|--------|--------------|
+| P1.6 Foundation Stabilization | IMPLEMENTED — PENDING VERIFICATION | MetaEditor compilation completed; MT5 assertion evidence and CTO review pending |
 | Phase 1.3 engine lifecycle | IMPLEMENTED | Static verification passed; owner-local MetaTrader 5 runtime execution PASSED: 49/49 tests; MetaEditor compilation evidence not yet available |
 | Phase 1.4 market context / snapshot | IMPLEMENTED | Corrective cleanup applied 2026-09-29 (canonical filenames confirmed; `MqlTick` explicitly zero-initialized in the constructor); static verification passed; MetaEditor compilation and owner MetaTrader 5 runtime re-verification pending. The earlier owner-reported 65/65 PASS predates the source correction and is not re-claimed |
 | Phase 1.5 configuration | IMPLEMENTED | Static verification passed; MetaEditor compilation and MetaTrader runtime execution pending |
@@ -89,7 +77,7 @@ CTO (ChatGPT) architecture review of P1.5 — Configuration. Claude self-review 
 | Component | Status |
 |----------|--------|
 | Core foundation primitives | VERIFIED |
-| Runtime identity | VERIFIED |
+| Runtime identity (P1.6 source) | IMPLEMENTED — PENDING RE-VERIFICATION |
 | Engine lifecycle base | IMPLEMENTED |
 | Market context snapshot | IMPLEMENTED |
 | Configuration model | IMPLEMENTED |
@@ -284,6 +272,8 @@ Corrective Cleanup (2026-09-29):
 Status:
 IMPLEMENTED
 
+Historical attribution: Claude implemented and self-reviewed P1.5. The P1.5 CTO review was still pending at the start of P1.6.
+
 Files Completed:
 - Include/Core/Config.mqh
 - Include/Tests/TestConfig.mq5
@@ -314,8 +304,51 @@ Runtime verification pending owner-local MetaTrader 5 execution.
 
 ---
 
+## P1.6 — Foundation Stabilization
+
+Status: **IMPLEMENTED — PENDING VERIFICATION**
+
+Baseline: `a78318446773be79e98582db619cae9746e9933c`. P1.6 is corrective work within P1 and adds no roadmap unit. P6 remains planned. D-0012 uses the older `P1.6` label for the Event / Cycle System now listed as P6. The historical owner result of 66/66 for P1.2 applies to the earlier magic-number source. Earlier evidence for P1.3, P1.4 and P1.5 remains in Phase History and the Required Fix Record.
+
+### Scope and corrections
+
+- **FS-01 Runtime identity.** The previous FNV-style 32-bit hash mapped both `Q01/EURUSD/Run58044` and `Q01/EURUSD/Run284880` to `350899216` after range reduction. FNV-1a-64 now hashes StrategyID, Symbol, then InstanceID. Each field starts with a four-byte little-endian count of UTF-16 code units. Each code unit is then hashed low byte first, without a terminator or normalization. The high bit is cleared and zero maps to one. The fixed pair now yields `7625884822650603004` and `4265626965474925510`, respectively, in the independent reference calculation. Broker ownership still requires exact symbol and full-width `long` magic. Pairwise validation reports invalid, duplicate, conflicting-key or independent identities with `SQuantumResult` diagnostics.
+- **FS-02 Account compatibility.** The pure policy accepts explicitly supplied margin mode and ownership evidence. Hedging allows independent ownership keys on a shared symbol. Retail netting and exchange also require confirmed exclusive symbol management. Duplicate or conflicting keys and unsupported modes fail closed.
+- **FS-03 and FS-04 Snapshot and timeframes.** MarketContext validates finite bid, ask, balance and equity, positive ordered quotes, timestamp, cycle, identity and concrete timeframe before publication. Finite zero or negative account values and an uncrossed zero spread are accepted. Config and MarketContext use one explicit allowlist for all 21 supported timeframes. The snapshot retains the authoritative runtime symbol and copies tick and account values.
+- **FS-05 through FS-07 Configuration, integration and test quality.** The integration script initializes identity from named Config getters, exercises account validation and the lifecycle, verifies two isolated cycles, covers failure gates and checks deterministic repeats. Existing assertions remain. Setup failures are now checked and floating-point equality rejects non-finite values. Regression cases include fixed and Unicode hashes, full-width ownership, injected collisions, all account modes, timeframe casts, NaN and infinities, failed-publication retries, all tick fields and terminal lifecycle behavior.
+- **FS-08 through FS-10 Architecture, tracking and governance.** Production includes form a directed acyclic graph with shared result types in `Types.mqh`. Foundation validation has no terminal acquisition, broker calls or shared mutable runtime state. Active review and QA belong to ChatGPT, implementation belongs to Codex, and final acceptance belongs to Aniket Tripathi. Past contributions remain recorded.
+
+### File record
+
+- Created `Include/Core/AccountCompatibility.mqh`, `Include/Core/TimeframeValidation.mqh`, `Include/Tests/TestAccountCompatibility.mq5` and `Include/Tests/TestFoundationIntegration.mq5`.
+- Updated `Include/Core/RuntimeIdentity.mqh`, `Include/Core/MarketContext.mqh` and `Include/Core/Config.mqh`.
+- Updated `Include/Tests/TestRuntimeIdentity.mq5`, `Include/Tests/TestMarketContext.mq5`, `Include/Tests/TestConfig.mq5` and `Include/Tests/TestEngineLifecycle.mq5`.
+- Updated `IMPLEMENTATION_PROGRESS.md`, `PROJECT_GOVERNANCE.md`, `IMPLEMENTATION_ARCHITECTURE.md` and the collaboration wording of `SYSTEM_ARCHITECTURE.md`.
+
+### Verification evidence
+
+Static verification covered Git status and diff, whitespace, include paths and casing, dependency direction and cycles, merge markers, terminal and broker calls, public interfaces, assertion counts and artifact scope. The legacy collision and new deterministic vectors were independently recalculated from the baseline encoding and the specified replacement encoding.
+
+| Script | Baseline assertions | Expected assertions on a successful run | MetaEditor 5.00 build 6230 |
+|--------|--------------------:|----------------------------------------:|---------------------------|
+| `TestCoreFoundationPrimitives.mq5` | 22 | 22 | 0 errors, 0 warnings |
+| `TestRuntimeIdentity.mq5` | 66 | 124 | 0 errors, 0 warnings |
+| `TestEngineLifecycle.mq5` | 49 | 63 | 0 errors, 0 warnings |
+| `TestConfig.mq5` | 61 | 119 | 0 errors, 0 warnings |
+| `TestMarketContext.mq5` | 65 | 211 | 0 errors, 0 warnings |
+| `TestAccountCompatibility.mq5` | 0 | 46 | 0 errors, 0 warnings |
+| `TestFoundationIntegration.mq5` | 0 | 90 | 0 errors, 0 warnings |
+| **Total** | **263** | **675** | **7 compiled** |
+
+Portable MetaTrader 5 build 6230 attempts produced no assertion summaries. Runtime verification requires the owner to execute the seven compiled scripts on a chart and provide the Experts summaries and compilation evidence for the reviewed source. ChatGPT must review the implementation, migration implications and verification evidence before phase approval.
+
+### Future integration and compatibility
+
+- The Platform Layer must acquire account margin mode, discover active ownership claims and verify exclusive symbol management on net-position accounts. The Kernel or Platform startup must reject detected duplicate/conflicting claims before it enables trading. Foundation checks compare supplied claims only. They do not discover active instances or enforce cross-chart uniqueness. The wider hash remains subject to theoretical collisions.
+- The repository contains foundation source and test scripts, with no evidence of Quantum live execution or persisted positions. Any broker-side state written under an earlier magic-number algorithm needs an explicit owner reconciliation decision before deployment. Earlier ownership keys receive no automatic adoption or migration.
+
+---
+
 ## Next Action
 
-P1.5 READY FOR CTO REVIEW.
-
-P1.4 corrected source AWAITING OWNER VERIFICATION: compile `TestMarketContext.mq5` in MetaEditor and re-run it in MetaTrader 5; record the actual result here.
+The Project Owner runs the P1.6 test suite in MetaTrader 5 and records the results. ChatGPT reviews P1.6 before the owner makes the final acceptance decision. The previous P1.4 re-verification and P1.5 review requirements remain recorded in Phase History.

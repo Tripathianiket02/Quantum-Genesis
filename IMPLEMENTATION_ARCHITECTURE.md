@@ -10,7 +10,7 @@ Owner: Chief System Architect (ChatGPT)
 
 Approved By: Project Owner
 
-Review Authority: Principal Software Engineer (Claude)
+Review Authority: Chief System Architect and Principal Software Engineer (ChatGPT)
 
 PART I
 Chapter 1 — Executive Summary
@@ -165,12 +165,10 @@ Deprecation
 
 These standards apply equally to work produced by:
 
-Human Developer
+Project Owner
 ChatGPT
-Claude
 Codex
-Gemini
-Any future AI engineering assistant
+Any past or future contributor
 
 Implementation quality requirements shall remain identical regardless of the author.
 
@@ -556,7 +554,7 @@ AI systems shall collaborate rather than compete.
 No AI shall independently redefine architectural decisions that belong to another role.
 
 10.2 Engineering Roles
-Project Owner
+Aniket Tripathi — Project Owner and Final Acceptance Authority
 
 The Project Owner defines:
 
@@ -568,7 +566,7 @@ final approval
 
 The Project Owner remains the ultimate decision authority.
 
-ChatGPT — Chief System Architect
+ChatGPT — Chief System Architect, Principal Software Engineer, Technical Reviewer and Quality Assurance Authority
 
 Responsibilities:
 
@@ -583,23 +581,15 @@ Design Reviews
 Architecture Preservation
 Implementation Guidance
 
-ChatGPT defines how the platform should be built.
-
-Claude — Principal Software Engineer
-
-Responsibilities:
-
 Technical Review
 Algorithm Validation
-Implementation Quality
+Implementation Quality and Assurance
 Performance Analysis
 Engineering Improvements
 Maintainability Review
 Complexity Assessment
 
-Claude evaluates how well the implementation follows the architecture.
-
-Claude does not redefine architecture.
+ChatGPT defines the architecture and reviews implementation evidence against the approved specification.
 
 Codex — Implementation Engineer
 
@@ -615,17 +605,6 @@ Codex implements approved specifications.
 
 Codex shall never redefine architecture or engine responsibilities.
 
-Gemini — Independent Reviewer
-
-Responsibilities:
-
-Independent Engineering Review
-Alternative Design Suggestions
-Consistency Validation
-Additional Quality Assurance
-
-Gemini functions as an optional peer reviewer.
-
 10.3 AI Collaboration Workflow
 
 Every engine implementation shall follow the same collaborative process.
@@ -639,7 +618,7 @@ Specification
         │
         ▼
 Technical Review
-(Claude)
+(ChatGPT)
         │
         ▼
 Implementation
@@ -647,14 +626,15 @@ Implementation
         │
         ▼
 Technical Review
-(Claude)
-        │
-        ▼
-Architecture Validation
 (ChatGPT)
         │
         ▼
-Merge
+Architecture Validation and Quality Assurance
+(ChatGPT)
+        │
+        ▼
+Final Acceptance and Merge Authorization
+(Aniket Tripathi)
 
 This workflow intentionally separates architectural decisions from implementation decisions.
 
@@ -664,7 +644,7 @@ To prevent architectural drift:
 
 Architecture belongs to ChatGPT.
 Technical implementation belongs to Codex.
-Technical review belongs to Claude.
+Technical review and quality assurance belong to ChatGPT.
 Final approval belongs to the Project Owner.
 
 Responsibilities shall not overlap unnecessarily.
